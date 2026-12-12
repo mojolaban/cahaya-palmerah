@@ -1,3 +1,0 @@
-FAILED jakarta-1.jpg https://unsplash.com/photos/ZEjfXBi3G0c/download?force=true&w=1920
-FAILED jakarta-2.jpg https://unsplash.com/photos/dmCvnIq-P1c/download?force=true&w=1920
-FAILED jakarta-3.jpg https://unsplash.com/photos/2LZQGRcM0_c/download?force=true&w=1920

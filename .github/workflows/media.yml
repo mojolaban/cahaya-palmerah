@@ -1,0 +1,61 @@
+name: Fetch media
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/media.yml"]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download
+        run: |
+          set -u
+          mkdir -p raw assets/img assets/video
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+          get() { curl -fsSL --retry 3 -A "$UA" -o "raw/$1" "$2" || echo "FAILED $1 $2" | tee -a raw/failed.txt; }
+          for f in cpb meet parkir lobyutama; do get "$f.png" "https://thtower.com/assets/$f.png"; done
+          get kantor.jpg    "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1800&q=82"
+          get rapat.jpg     "https://images.unsplash.com/photo-1431540015161-0bf868a2d407?auto=format&fit=crop&w=1800&q=82"
+          get keamanan.jpg  "https://images.unsplash.com/photo-1557597774-9d273605dfa9?auto=format&fit=crop&w=1800&q=82"
+          get interior-1.jpg "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1800&q=82"
+          get interior-2.jpg "https://images.unsplash.com/photo-1520923642038-b4259acecbd7?auto=format&fit=crop&w=1800&q=82"
+          get jakarta-1.jpg "https://unsplash.com/photos/ZEjfXBi3G0c/download?force=true&w=1920"
+          get jakarta-2.jpg "https://unsplash.com/photos/dmCvnIq-P1c/download?force=true&w=1920"
+          get jakarta-3.jpg "https://unsplash.com/photos/2LZQGRcM0_c/download?force=true&w=1920"
+          # video latar: ambil tautan mp4 pertama dari halaman Mixkit (lisensi gratis)
+          for page in "https://mixkit.co/free-stock-video/city/" "https://mixkit.co/free-stock-video/office/"; do
+            n=$(basename "$page")
+            url=$(curl -fsSL -A "$UA" "$page" | grep -oE 'https://assets\.mixkit\.co/[^"'"'"' ]+\.mp4' | head -1 || true)
+            echo "$n -> ${url:-none}"
+            [ -n "${url:-}" ] && curl -fsSL -A "$UA" -o "raw/$n.mp4" "$url" || true
+          done
+          ls -la raw
+      - name: Convert
+        run: |
+          sudo apt-get update -qq >/dev/null 2>&1 || true
+          sudo apt-get install -y -qq imagemagick ffmpeg >/dev/null 2>&1 || true
+          for f in raw/*.png raw/*.jpg; do
+            [ -s "$f" ] || continue
+            n=$(basename "${f%.*}")
+            convert "$f" -auto-orient -resize '1800x1800>' -strip -interlace Plane -quality 82 "assets/img/$n.jpg" || echo "convert failed $f"
+          done
+          for f in raw/*.mp4; do
+            [ -s "$f" ] || continue
+            n=$(basename "${f%.*}")
+            ffmpeg -loglevel error -y -i "$f" -t 14 -an -vf "scale=1280:-2" -c:v libx264 -crf 30 -preset slow -movflags +faststart "assets/video/$n.mp4" || echo "ffmpeg failed $f"
+            ffmpeg -loglevel error -y -i "assets/video/$n.mp4" -frames:v 1 -q:v 4 "assets/video/$n.jpg" || true
+          done
+          [ -f raw/failed.txt ] && cp raw/failed.txt assets/img/failed.txt || rm -f assets/img/failed.txt
+          rm -rf raw
+          ls -la assets/img assets/video
+      - name: Commit
+        run: |
+          git config user.name "mojolaban"
+          git config user.email "mojolaban@users.noreply.github.com"
+          git add assets
+          git diff --cached --quiet || git commit -m "Add building, location and background media"
+          git pull --rebase -q origin main
+          git push

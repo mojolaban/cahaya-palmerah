@@ -26,7 +26,7 @@ export const SEED = {
   site: {
     companyName: "PT. Cahaya Palmerah Building",
     brand: "Cahaya Palmerah Building",
-    motto: "Your satisfaction, our pride",
+    motto: "Proud to serve your business",
     address: "Jl. Palmerah Utara III No. 9, Palmerah, Jakarta Barat 11480",
     phone: "021 – 530 7068",
     fax: "021 – 530 7063",
@@ -35,10 +35,9 @@ export const SEED = {
     whatsapp: "081398883748",
     hours: [{ d: "Senin – Jumat", h: "08.00 – 17.00 WIB" }, { d: "Sabtu", h: "08.00 – 13.00 WIB" }, { d: "Keamanan gedung", h: "24 jam, setiap hari" }],
     lat: -6.196307, lng: 106.797241,
-    heroTitle: "Kantor siap huni di Palmerah, Jakarta Barat",
+    heroTitle: "Ruang kantor siap huni di jantung Palmerah",
     heroSubtitle: "Gedung perkantoran 6 lantai dengan ruang kantor siap pakai, gudang, dan ruang meeting. Lokasinya menghubungkan Jakarta Pusat, Barat, dan Selatan.",
     heroImage: "assets/img/cpb.jpg",
-    cityImage: "assets/img/jakarta-1.jpg",
     notifyUrl: "",
     notifyEmail: "",
     totalFloors: 6,
@@ -58,8 +57,8 @@ export const SEED = {
       { id: "fac-1", title: "Lokasi strategis", description: "Gedung berdiri di Palmerah Utara III, dekat Stasiun Palmerah, Gerbang Tol Slipi, Mall Taman Anggrek, Senayan, dan pusat bisnis Sudirman (SCBD).", image: "assets/img/cpb.jpg", highlights: ["1 menit dari jalan utama Palmerah", "5 menit ke Stasiun KRL Palmerah", "Dekat kompleks DPR/MPR dan Senayan", "Bebas banjir dan bebas ganjil-genap"] },
       { id: "fac-2", title: "Ruang meeting M-200", description: "Ruang rapat di lantai 2 untuk sampai 20 orang, dilengkapi proyektor LCD, sound system, layar proyeksi, AC, papan tulis, dan Wi-Fi.", image: "assets/img/meet.jpg", highlights: ["Kapasitas 20 orang", "Proyektor LCD HD dan layar", "Wi-Fi cepat", "Sewa per jam atau per hari"] },
       { id: "fac-3", title: "Keamanan 24 jam dan CCTV", description: "Pengawasan tanpa henti oleh petugas keamanan, didukung CCTV di seluruh koridor, lobby, dan area parkir.", image: "assets/img/keamanan.jpg", highlights: ["Satpam 24 jam, 7 hari", "CCTV Full HD di area umum", "Kartu akses tamu", "Buku register pengunjung"] },
-      { id: "fac-4", title: "Parkir mobil dan motor", description: "Area parkir roda empat dan roda dua yang tertata, aman, dan memadai untuk penyewa serta tamu gedung.", image: "assets/img/parkir.jpg", highlights: ["Puluhan mobil dan motor", "Penataan parkir teratur", "Petugas parkir siap membantu"] },
-      { id: "fac-5", title: "Lobby utama dan resepsionis", description: "Lobby depan yang bersih dengan staf customer service yang melayani tamu, menerima dokumen, dan mengarahkan kunjungan.", image: "assets/img/lobyutama.jpg", highlights: ["Staf CS ramah dan profesional", "Penerimaan surat dan paket tenant", "Sofa ruang tunggu tamu"] }
+      { id: "fac-4", title: "Parkir mobil dan motor", description: "Area parkir roda empat dan roda dua yang tertata, aman, dan memadai untuk penyewa serta tamu gedung.", image: "", highlights: ["Puluhan mobil dan motor", "Penataan parkir teratur", "Petugas parkir siap membantu"] },
+      { id: "fac-5", title: "Lobby utama dan resepsionis", description: "Lobby depan yang bersih dengan staf customer service yang melayani tamu, menerima dokumen, dan mengarahkan kunjungan.", image: "assets/img/interior-1.jpg", highlights: ["Staf CS ramah dan profesional", "Penerimaan surat dan paket tenant", "Sofa ruang tunggu tamu"] }
     ],
     places: [
       ["rs", "RS Pelni Jakarta", "1,2 km", 4], ["rs", "RS Kanker Dharmais", "2,1 km", 7], ["rs", "RS Harapan Kita (Anak & Bunda / Jantung)", "2,3 km", 8],

@@ -3,31 +3,29 @@
 Static site for GitHub Pages with Firestore as the database. No build step: push the folder and it runs.
 
 ```
-index.html            public site
+index.html            home: availability at a glance, featured units, facilities
+unit.html             unit directory with finder, cost detail and comparison
+meeting.html          meeting room and booking form
+lokasi.html           map and nearby places
+kontak.html           contact, rental request, survey scheduling
+kelola/               management console (not linked from the public site)
 css/site.css          styles
 js/config.js          Firebase config (edit this)
 js/seed.js            built-in data (66 units, content, facilities, nearby places)
 js/data.js, app.js    data layer and page logic
-kelola/               admin console (not linked from the public site)
 data/penyewa.enc.json tenant names, encrypted (AES-256-GCM, password kept offline)
 tools/notifikasi.gs   Google Apps Script that forwards form submissions to email / WhatsApp / Telegram
-assets/fonts/         Big Shoulders Display and Hanken Grotesk (SIL Open Font License)
-assets/img/           building photos (see step 1)
+assets/fonts/         Bodoni Moda and Jost (SIL Open Font License)
+assets/img/           building photos and stock photos
+assets/video/         background clips (Mixkit free licence)
 firestore.rules       security rules
 ```
 
 Until `js/config.js` is filled in, the site runs on the built-in data and the forms hand off to WhatsApp.
 
-## 1. Photos
+## 1. Media
 
-`assets/img/` holds the building photos and the stock photos used on the site:
-
-```
-cpb.jpg  meet.jpg  parkir.jpg  lobyutama.jpg     from the previous site (thtower.com/assets/<name>.png)
-kantor.jpg  keamanan.jpg  jakarta-1.jpg           Unsplash, free licence
-```
-
-While a file is missing the page loads it from its original address instead. The first four stop resolving once thtower.com points at this repository, so those files must be in the repository before the DNS switch.
+`.github/workflows/media.yml` downloads the building photo from the previous site and the stock photos into `assets/img/`. Run it again from the Actions tab after changing its list. Photos for individual units, the lobby and the parking area are uploaded from the console.
 
 ## 2. Firebase (Spark plan, free)
 
@@ -51,7 +49,7 @@ All paths are relative, so the site also works at `https://<username>.github.io/
 
 ## 4. First sign-in
 
-Open `/kelola/`, sign in, then choose one:
+The console lives at `/kelola/` (for example `https://<username>.github.io/cahaya-palmerah/kelola/`). It is not linked from any public page. Sign in with the account created in step 2, then choose one:
 
 - **Muat data penyewa terenkripsi** — reads `data/penyewa.enc.json`, asks for its password, and loads all units with tenant names.
 - **Isi data awal** — loads the built-in units and content without tenant names.
@@ -78,6 +76,7 @@ The console also composes a manager report, a list of available units, an offer 
 | `photos/{key}` | anyone | admin | uploaded images, compressed in the browser |
 | `private/tenants` | admin | admin | tenant names, phone numbers, lease end dates, internal notes |
 | `private/managers`, `private/log` | admin | admin | report recipients, activity log |
+| `private/kos` | admin | admin | boarding-room (kos) plan: rooms, prices, nearby comparables |
 | `reservations/{id}` | admin | visitors create, admin manages | meeting-room bookings |
 | `inquiries/{id}` | admin | visitors create, admin manages | contact form messages |
 | `admins/{uid}` | that user | Firebase console only | who may use the console |

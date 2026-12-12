@@ -34,7 +34,10 @@ export const SEED = {
     contactPerson: "Mrs. Nia",
     whatsapp: "081398883748",
     hours: [{ d: "Senin – Jumat", h: "08.00 – 17.00 WIB" }, { d: "Sabtu", h: "08.00 – 13.00 WIB" }, { d: "Keamanan gedung", h: "24 jam, setiap hari" }],
-    lat: -6.196307, lng: 106.797241,
+    lat: -6.2041602, lng: 106.7948131,
+    kosOn: false,
+    gaId: "",
+    seo: {},
     heroTitle: "Ruang kantor siap huni di jantung Palmerah",
     heroSubtitle: "Gedung perkantoran 6 lantai dengan ruang kantor siap pakai, gudang, dan ruang meeting. Lokasinya menghubungkan Jakarta Pusat, Barat, dan Selatan.",
     heroImage: "assets/img/cpb.jpg",
@@ -57,7 +60,7 @@ export const SEED = {
       { id: "fac-1", title: "Lokasi strategis", description: "Gedung berdiri di Palmerah Utara III, dekat Stasiun Palmerah, Gerbang Tol Slipi, Mall Taman Anggrek, Senayan, dan pusat bisnis Sudirman (SCBD).", image: "assets/img/cpb.jpg", highlights: ["1 menit dari jalan utama Palmerah", "5 menit ke Stasiun KRL Palmerah", "Dekat kompleks DPR/MPR dan Senayan", "Bebas banjir dan bebas ganjil-genap"] },
       { id: "fac-2", title: "Ruang meeting M-200", description: "Ruang rapat di lantai 2 untuk sampai 20 orang, dilengkapi proyektor LCD, sound system, layar proyeksi, AC, papan tulis, dan Wi-Fi.", image: "assets/img/meet.jpg", highlights: ["Kapasitas 20 orang", "Proyektor LCD HD dan layar", "Wi-Fi cepat", "Sewa per jam atau per hari"] },
       { id: "fac-3", title: "Keamanan 24 jam dan CCTV", description: "Pengawasan tanpa henti oleh petugas keamanan, didukung CCTV di seluruh koridor, lobby, dan area parkir.", image: "assets/img/keamanan.jpg", highlights: ["Satpam 24 jam, 7 hari", "CCTV Full HD di area umum", "Kartu akses tamu", "Buku register pengunjung"] },
-      { id: "fac-4", title: "Parkir mobil dan motor", description: "Area parkir roda empat dan roda dua yang tertata, aman, dan memadai untuk penyewa serta tamu gedung.", image: "", highlights: ["Puluhan mobil dan motor", "Penataan parkir teratur", "Petugas parkir siap membantu"] },
+      { id: "fac-4", title: "Parkir mobil dan motor", description: "Area parkir roda empat dan roda dua yang tertata, aman, dan memadai untuk penyewa serta tamu gedung.", image: "assets/img/kos-gedung.jpg", highlights: ["Puluhan mobil dan motor", "Penataan parkir teratur", "Petugas parkir siap membantu"] },
       { id: "fac-5", title: "Lobby utama dan resepsionis", description: "Lobby depan yang bersih dengan staf customer service yang melayani tamu, menerima dokumen, dan mengarahkan kunjungan.", image: "assets/img/interior-1.jpg", highlights: ["Staf CS ramah dan profesional", "Penerimaan surat dan paket tenant", "Sofa ruang tunggu tamu"] }
     ],
     places: [
@@ -68,6 +71,20 @@ export const SEED = {
       ["hotel", "Hotel Ibis Slipi / Palmerah", "1,4 km", 4], ["hotel", "The Sultan Hotel & Residence", "2,9 km", 9], ["hotel", "Hotel Mulia Senayan", "2,6 km", 8]
     ].map(([cat, name, distance, minutes], i) => ({ id: "p" + (i + 1), cat, name, distance, minutes }))
   }
+};
+
+// Kos-kosan di alamat yang sama. Tampil di situs hanya bila pengelola menyalakannya.
+export const KOS_INFO = {
+  name: "Cahaya Palmerah Residence",
+  tagline: "Kos khusus karyawan, karyawati, dan eksekutif",
+  description: "Dua gedung lima lantai di halaman yang sama dengan gedung kantor. Bersih, aman, dan nyaman, dekat fasilitas umum dan sentra bisnis.",
+  minStay: "", deposit: "", rules: "",
+  buildings: [{ id: "B", name: "Gedung B", floors: 5, lift: false }, { id: "C", name: "Gedung C", floors: 5, lift: true }],
+  roomFacilities: ["AC", "Kasur", "Meja, kursi, dan lemari", "Kamar mandi dalam, air panas dan dingin", "TV parabola", "Internet / Wi-Fi"],
+  sharedFacilities: ["Lift (Gedung C)", "Dapur", "Ruang makan", "Kulkas dan air minum", "Laundry dan dry cleaning", "Parkir mobil dan motor luas (ketentuan berlaku)"],
+  around: ["ATM", "Indomaret", "Alfamart", "Apotek", "Masjid", "Rumah makan"],
+  near: [["Rumah sakit", "RS Ika Patria, RS Pelni, RS Dharmais, RS Harapan Kita"], ["Mal dan pasar swalayan", "Mall Slipi Jaya, Mall Taman Anggrek, Central Park & Neo Soho, Plaza Senayan"], ["Universitas", "Binus, Ukrida, Tarumanagara, Trisakti"]].map(([t, d]) => ({ t, d })),
+  photos: ["gedung", "kamar-1", "kamar-3", "kamar-2", "mandi-1", "mandi-2", "lift", "koridor", "dapur"].map(n => `assets/img/kos-${n}.jpg`)
 };
 
 export const PLACE_CATS = { rs: "Rumah sakit", gov: "Pemerintahan & GBK", biz: "Bisnis & mal", edu: "Universitas", hotel: "Hotel" };

@@ -1,5 +1,6 @@
 import { backend, demo, configured } from "./backend.js";
-import { SEED, PLACE_CATS } from "../js/seed.js";
+import { SEED, PLACE_CATS, KOS_INFO } from "../js/seed.js";
+import { adminLoginDomain } from "../js/config.js";
 import { seal, open as unseal } from "./crypto.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -101,7 +102,8 @@ async function load() {
   const [s, r, t, m, l] = await Promise.all([be.get("public/site"), be.get("public/rooms"), be.get("private/tenants"), be.get("public/meeting"), be.get("private/log")]);
   log = l?.items || [];
   var mg = await be.get("private/managers");
-  kos = (await be.get("private/kos")) || structuredClone(KOS_SEED); delete kos.updatedAt;
+  kos = { ...structuredClone(KOS_SEED), ...((await be.get("private/kos")) || {}) }; delete kos.updatedAt;
+  kos.info = { ...KOS_SEED.info, ...(kos.info || {}) };
   empty = !s && !r;
   site = { ...structuredClone(SEED.site), ...(s || {}) }; delete site.updatedAt;
   site.meeting = { ...SEED.site.meeting, ...(s?.meeting || {}) };
@@ -401,10 +403,19 @@ const actions = {
   "rep-copy": () => navigator.clipboard.writeText($("#repText").value).then(() => toast("Laporan disalin")),
   "rep-print"() { const w = window.open("", "_blank"); w.document.write(`<pre style="font:15px/1.6 system-ui;white-space:pre-wrap;max-width:720px;margin:40px auto">${esc($("#repText").value)}</pre>`); w.document.close(); w.print(); },
   "rep-kind"(el) { ui.rep = el.dataset.kind; show(); },
-  "kos-add-room"() { kos = readKos(); kos.rooms.push({ name: "", size: "", price: 0, deposit: 0, facilities: "", forWho: "campur", status: "tersedia", tenant: "" }); show(); $$("#kosRooms [data-k=name]").at(-1).focus(); },
-  "kos-del-room"(el) { kos = readKos(); kos.rooms.splice(+el.closest(".rowedit").dataset.i, 1); show(); },
-  "kos-add-market"() { kos = readKos(); kos.market.push({ name: "", addr: "", price: 0, detail: "", source: "" }); show(); $$("#kosMarket [data-k=name]").at(-1).focus(); },
-  "kos-del-market"(el) { kos = readKos(); kos.market.splice(+el.closest(".rowedit").dataset.i, 1); show(); }
+  "kos-gen"() {
+    readKosForm();
+    const b = $("#gB").value, f = +$("#gF").value || 1, n = Math.min(40, +$("#gN").value || 0), size = $("#gS").value.trim(), price = +$("#gP").value || 0;
+    const have = new Set(kos.rooms.map(x => x.no)); let made = 0;
+    for (let i = 1; made < n && i < 100; i++) { const no = `${b}-${f}${String(i).padStart(2, "0")}`; if (have.has(no)) continue; kos.rooms.push({ id: kosId(), b, f, no, size, price, status: "tersedia", tenant: "", phone: "", start: "", end: "", notes: "" }); made++; }
+    show(); toast(`${made} kamar dibuat. Simpan untuk menerapkan.`);
+  },
+  "kos-room"(el) { readKosForm(); kosRoomDialog(kos.rooms.find(x => x.id === el.dataset.id)); },
+  "kos-new"(el) { readKosForm(); kosRoomDialog({ id: kosId(), b: el.dataset.b, f: +el.dataset.f, no: "", size: "", price: 0, status: "tersedia", tenant: "", phone: "", start: "", end: "", notes: "" }); },
+  "kos-add-market"() { readKosForm(); kos.market.push({ name: "", addr: "", price: 0, detail: "", source: "" }); show(); },
+  "kos-del-market"(el) { readKosForm(); kos.market.splice(+el.closest(".rowedit").dataset.i, 1); show(); },
+  "stat-reload"() { statRows = null; show(); },
+  "utm-copy": () => navigator.clipboard.writeText($("#utmOut").value).then(() => toast("Tautan kampanye disalin"))
 };
 
 async function restore(data) {
@@ -421,34 +432,125 @@ async function restore(data) {
   if (await guard(async () => { await saveSite(); await saveRooms(); await saveBusy(); }, "Data dipulihkan")) { empty = false; note("Memulihkan data dari cadangan"); show("ringkasan"); }
 }
 
-/* ---------- kos-kosan: rencana pengembangan, hanya terlihat di konsol ---------- */
+/* ---------- kos-kosan: dikelola di konsol, tampil di situs hanya bila dinyalakan ---------- */
 const KOS_SEED = {
-  notes: "Belum ada iklan kos untuk Jl. Palmerah Utara III No. 9 di situs pencarian kos. Data kamar di bawah diisi dari catatan pengelola.",
-  market: [{ name: "Pal Residence", addr: "Jl. Palmerah Utara III No. 1D", price: 2500000, detail: "Kos campur, kamar 4 x 4,5 m, AC, kamar mandi dalam, Wi-Fi, water heater, spring bed", source: "rumahqu.com, sewakost.com" }],
-  rooms: []
+  info: (({ photos, roomFacilities, sharedFacilities, around, near, ...i }) => i)(structuredClone(KOS_INFO)),
+  rooms: [],
+  notes: "Data awal dari brosur Cahaya Palmerah Residence: dua gedung lima lantai (B tanpa lift, C dengan lift). Nomor kamar, harga, dan penghuni belum ada.",
+  market: [{ name: "Pal Residence", addr: "Jl. Palmerah Utara III No. 1D", price: 2500000, detail: "Kos campur, kamar 4 x 4,5 m, AC, kamar mandi dalam, Wi-Fi, water heater, spring bed", source: "rumahqu.com, sewakost.com" }]
 };
-const KOS_FOR = { campur: "Campur", putra: "Putra", putri: "Putri", pasutri: "Pasutri" };
-const readKos = () => ({
-  notes: $("#kosNotes").value.trim(),
-  market: $$("#kosMarket .rowedit").map(el => ({ name: $("[data-k=name]", el).value.trim(), addr: $("[data-k=addr]", el).value.trim(), price: +$("[data-k=price]", el).value || 0, detail: $("[data-k=detail]", el).value.trim(), source: $("[data-k=source]", el).value.trim() })),
-  rooms: $$("#kosRooms .rowedit").map(el => ({ name: $("[data-k=name]", el).value.trim(), size: $("[data-k=size]", el).value.trim(), price: +$("[data-k=price]", el).value || 0, deposit: +$("[data-k=deposit]", el).value || 0, facilities: $("[data-k=facilities]", el).value.trim(), forWho: $("[data-k=forWho]", el).value, status: $("[data-k=status]", el).value, tenant: $("[data-k=tenant]", el).value.trim() }))
-});
+const kosId = () => "k" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+function readKosForm() {
+  const f = $("#kosForm"); if (!f) return;
+  $$("[data-ki]", f).forEach(el => (kos.info[el.dataset.ki] = el.value.trim()));
+  kos.info.buildings = $$(".rowedit--bld", f).map((el, i) => ({ id: $("[data-k=id]", el).value.trim().toUpperCase() || String.fromCharCode(65 + i), name: $("[data-k=name]", el).value.trim(), floors: +$("[data-k=floors]", el).value || 1, lift: $("[data-k=lift]", el).checked }));
+  kos.notes = $("#kosNotes").value.trim();
+  kos.market = $$("#kosMarket .rowedit").map(el => ({ name: $("[data-k=name]", el).value.trim(), addr: $("[data-k=addr]", el).value.trim(), price: +$("[data-k=price]", el).value || 0, detail: $("[data-k=detail]", el).value.trim(), source: $("[data-k=source]", el).value.trim() }));
+  site.kosOn = $("#kosOn").checked;
+}
+async function saveKos() {
+  await be.set("private/kos", kos);
+  if (site.kosOn) await be.set("public/kos", { info: kos.info, rooms: kos.rooms.map(({ tenant, phone, start, end, notes, ...r }) => r) });
+  else await be.del("public/kos");
+  await saveSite();
+}
+function kosRoomDialog(r) {
+  const d = $("#dlg"); d.className = "dlg";
+  const b = kos.info.buildings;
+  d.innerHTML = `<form method="dialog" id="krForm"><header><h2>Kamar ${esc(r.no || "baru")}</h2><button class="iconbtn" value="no" formnovalidate aria-label="Tutup">✕</button></header><div class="dlg__body">
+    <div class="grid3"><label class="field"><span>Nomor kamar</span><input name="no" value="${esc(r.no)}" required maxlength="12"></label>
+      <label class="field"><span>Gedung</span><select name="b">${b.map(x => `<option value="${esc(x.id)}"${x.id === r.b ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      <label class="field"><span>Lantai</span><input name="f" type="number" min="1" max="20" value="${r.f}" required></label></div>
+    <div class="grid3"><label class="field"><span>Ukuran</span><input name="size" value="${esc(r.size)}" placeholder="3 x 4 m"></label>
+      <label class="field"><span>Sewa per bulan (Rp)</span><input name="price" type="number" min="0" step="50000" value="${r.price || ""}"></label>
+      <label class="field"><span>Status</span><select name="status">${opts(STATUS, r.status)}</select></label></div>
+    <div class="grid2"><label class="field"><span>Penghuni</span><input name="tenant" value="${esc(r.tenant)}"></label><label class="field"><span>WhatsApp penghuni</span><input name="phone" value="${esc(r.phone)}" inputmode="tel"></label></div>
+    <div class="grid2"><label class="field"><span>Mulai sewa</span><input name="start" type="date" value="${esc(r.start)}"></label><label class="field"><span>Akhir sewa</span><input name="end" type="date" value="${esc(r.end)}"></label></div>
+    <label class="field"><span>Catatan internal</span><textarea name="notes" rows="2">${esc(r.notes)}</textarea></label></div>
+    <footer><button type="button" class="btn btn--danger" data-del>Hapus kamar</button><button class="btn btn--ghost" value="no" formnovalidate>Batal</button><button class="btn btn--primary" value="save">Simpan</button></footer></form>`;
+  const f = $("#krForm");
+  $("[data-del]", f).onclick = async () => { d.close("no"); kos.rooms = kos.rooms.filter(x => x.id !== r.id); if (await guard(saveKos, "Kamar dihapus")) show(); };
+  d.showModal();
+  d.addEventListener("close", async () => {
+    if (d.returnValue !== "save") return;
+    Object.assign(r, { no: f.no.value.trim(), b: f.b.value, f: +f.f.value, size: f.size.value.trim(), price: +f.price.value || 0, status: f.status.value, tenant: f.tenant.value.trim(), phone: f.phone.value.trim(), start: f.start.value, end: f.end.value, notes: f.notes.value.trim() });
+    if (!kos.rooms.includes(r)) kos.rooms.push(r);
+    if (await guard(saveKos, "Kamar disimpan")) { note("Menyunting kamar kos " + r.no); show(); }
+  }, { once: true });
+}
 views.kos = () => {
-  const r = kos.rooms, free = r.filter(x => x.status === "tersedia"), avg = kos.market.length ? kos.market.reduce((a, m) => a + m.price, 0) / kos.market.length : 0;
-  return `<header><div><h1>Kos-kosan</h1><p>Rencana pengembangan di alamat yang sama. Halaman ini hanya ada di konsol dan belum tampil di situs publik.</p></div></header>
-  <div class="tiles"><div class="tile"><span>Kamar terdata</span><b>${r.length}</b><small>${free.length} tersedia</small></div>
-    <div class="tile tile--money"><span>Potensi per bulan</span><b>${rp(r.reduce((a, x) => a + x.price, 0))}</b><small>bila semua kamar terisi</small></div>
-    <div class="tile tile--money"><span>Pembanding di jalan yang sama</span><b>${avg ? rp(avg) : "–"}</b><small>rata-rata per bulan</small></div></div>
+  const i = kos.info, r = kos.rooms, free = r.filter(x => x.status === "tersedia"), priced = r.filter(x => x.price), filled = r.filter(x => x.status === "tersewa");
+  const ready = r.length > 0 && priced.length === r.length;
+  const fi = (label, key, attrs = "") => `<label class="field"><span>${label}</span><input data-ki="${key}" value="${esc(i[key] || "")}" ${attrs}></label>`;
+  return `<header><div><h1>Kos-kosan</h1><p>${esc(i.name)}. Menu ini tersembunyi dari situs publik sampai Anda menyalakannya.</p></div></header>
   <form class="formpanel" id="kosForm" style="max-width:none">
-    <div class="panel formpanel" style="max-width:none"><h2>Catatan awal</h2><textarea id="kosNotes" rows="3">${esc(kos.notes)}</textarea></div>
-    <div class="panel" id="kosRooms"><div class="item__head" style="margin-bottom:12px"><h2 style="margin:0">Kamar kos</h2><button type="button" class="btn btn--primary btn--sm" data-act="kos-add-room">Tambah kamar</button></div>
-      ${r.length ? r.map((x, i) => `<div class="rowedit rowedit--kos" data-i="${i}"><input data-k="name" value="${esc(x.name)}" placeholder="Nama atau nomor kamar" aria-label="Nama kamar"><input data-k="size" value="${esc(x.size)}" placeholder="Ukuran, mis. 3 x 4 m" aria-label="Ukuran"><input data-k="price" type="number" min="0" step="50000" value="${x.price || ""}" placeholder="Harga / bulan" aria-label="Harga per bulan"><input data-k="deposit" type="number" min="0" step="50000" value="${x.deposit || ""}" placeholder="Deposit" aria-label="Deposit">
-        <select data-k="forWho" aria-label="Untuk">${opts(KOS_FOR, x.forWho)}</select><select data-k="status" aria-label="Status">${opts(STATUS, x.status)}</select><input data-k="tenant" value="${esc(x.tenant)}" placeholder="Penghuni" aria-label="Penghuni"><button type="button" class="iconbtn" data-act="kos-del-room" aria-label="Hapus kamar">✕</button>
-        <input data-k="facilities" class="wide" value="${esc(x.facilities)}" placeholder="Fasilitas: AC, kamar mandi dalam, Wi-Fi, kasur, lemari" aria-label="Fasilitas"></div>`).join("") : `<p class="none">Belum ada kamar. Tambahkan kamar pertama untuk mulai mendata.</p>`}</div>
-    <div class="panel" id="kosMarket"><div class="item__head" style="margin-bottom:12px"><h2 style="margin:0">Pembanding di sekitar</h2><button type="button" class="btn btn--ghost btn--sm" data-act="kos-add-market">Tambah pembanding</button></div>
-      ${kos.market.map((m, i) => `<div class="rowedit rowedit--market" data-i="${i}"><input data-k="name" value="${esc(m.name)}" placeholder="Nama kos" aria-label="Nama kos"><input data-k="addr" value="${esc(m.addr)}" placeholder="Alamat" aria-label="Alamat"><input data-k="price" type="number" min="0" step="50000" value="${m.price || ""}" placeholder="Harga / bulan" aria-label="Harga per bulan"><input data-k="source" value="${esc(m.source)}" placeholder="Sumber" aria-label="Sumber"><button type="button" class="iconbtn" data-act="kos-del-market" aria-label="Hapus pembanding">✕</button><input data-k="detail" class="wide" value="${esc(m.detail)}" placeholder="Keterangan" aria-label="Keterangan"></div>`).join("")}</div>
-    ${free.length ? `<div class="panel"><h2>Pratinjau untuk calon penghuni</h2><div class="kosprev">${free.map(x => `<article><b>${esc(x.name || "Kamar")}</b><span>${esc(x.size)}${x.forWho ? ", " + KOS_FOR[x.forWho].toLowerCase() : ""}</span><p>${esc(x.facilities)}</p><strong>${rp(x.price)}<small> /bulan</small></strong></article>`).join("")}</div></div>` : ""}
-    <div class="savebar"><button class="btn btn--primary">Simpan data kos</button></div></form>`;
+  <div class="panel" style="border-left:4px solid ${site.kosOn ? "var(--leaf)" : "var(--sun)"}"><label class="switch"><input type="checkbox" id="kosOn" ${site.kosOn ? "checked" : ""}><span><b>Tampilkan menu Kos di situs publik</b>
+    <small>${ready ? "Semua kamar sudah berharga. Halaman kos siap ditayangkan." : r.length ? `${priced.length} dari ${r.length} kamar sudah berharga. Lengkapi harga sebelum menayangkan.` : "Belum ada kamar terdata. Buat kamar dan isi harganya sebelum menayangkan."} Perubahan berlaku setelah disimpan.</small></span></label></div>
+  <div class="tiles"><div class="tile"><span>Kamar terdata</span><b>${r.length}</b><small>${free.length} tersedia, ${filled.length} terisi</small></div>
+    <div class="tile tile--money"><span>Tagihan berjalan</span><b>${rp(filled.reduce((a, x) => a + x.price, 0))}</b><small>per bulan dari kamar terisi</small></div>
+    <div class="tile tile--money"><span>Potensi kamar kosong</span><b>${rp(free.reduce((a, x) => a + x.price, 0))}</b><small>per bulan</small></div>
+    <div class="tile tile--money"><span>Pembanding terdekat</span><b>${kos.market.length ? rp(kos.market.reduce((a, m) => a + m.price, 0) / kos.market.length) : "–"}</b><small>rata-rata per bulan</small></div></div>
+  <div class="panel formpanel" style="max-width:none"><h2>Informasi untuk calon penghuni</h2>
+    <div class="grid2">${fi("Nama", "name")}${fi("Kalimat singkat", "tagline")}</div>
+    <label class="field"><span>Keterangan</span><textarea data-ki="description" rows="2">${esc(i.description)}</textarea></label>
+    <div class="grid2">${fi("Sewa minimal", "minStay", 'placeholder="3 bulan"')}${fi("Deposit", "deposit", 'placeholder="satu bulan sewa"')}</div>
+    <label class="field"><span>Ketentuan penghuni</span><textarea data-ki="rules" rows="3" placeholder="Jam tamu, aturan parkir, pembayaran">${esc(i.rules)}</textarea></label>
+    <div class="field"><span>Gedung</span>${i.buildings.map(b => `<div class="rowedit rowedit--bld"><input data-k="id" value="${esc(b.id)}" aria-label="Kode gedung" maxlength="3"><input data-k="name" value="${esc(b.name)}" aria-label="Nama gedung"><input data-k="floors" type="number" min="1" max="20" value="${b.floors}" aria-label="Jumlah lantai"><label class="switch"><input type="checkbox" data-k="lift" ${b.lift ? "checked" : ""}><span>Ada lift</span></label></div>`).join("")}</div></div>
+  <div class="panel"><h2>Buat kamar sekaligus</h2><div class="rowedit rowedit--gen">
+      <select id="gB" aria-label="Gedung">${i.buildings.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("")}</select>
+      <input id="gF" type="number" min="1" max="20" value="1" aria-label="Lantai" title="Lantai"><input id="gN" type="number" min="1" max="40" value="8" aria-label="Jumlah kamar" title="Jumlah kamar">
+      <input id="gS" placeholder="Ukuran, mis. 3 x 4 m" aria-label="Ukuran"><input id="gP" type="number" min="0" step="50000" placeholder="Sewa / bulan" aria-label="Sewa per bulan">
+      <button type="button" class="btn btn--primary btn--sm" data-act="kos-gen">Buat kamar</button></div>
+    <p class="muted" style="margin-top:8px">Nomor dibuat otomatis, misalnya B-101 sampai B-108. Setiap kamar bisa disunting dari denah di bawah.</p></div>
+  <div class="cols">${i.buildings.map(b => { const mine = r.filter(x => x.b === b.id); return `<div class="panel"><div class="item__head" style="margin-bottom:10px"><h2 style="margin:0">${esc(b.name)}</h2><span class="muted">${b.lift ? "Dengan lift" : "Tanpa lift"}, ${mine.length} kamar</span></div>
+    ${Array.from({ length: b.floors }, (_, n) => b.floors - n).map(f => `<div class="kfloor"><b>${f}</b><div>${mine.filter(x => x.f === f).sort((x, y) => x.no.localeCompare(y.no, "id", { numeric: true })).map(x => `<button type="button" class="kroom kroom--${x.status}${x.price ? "" : " kroom--todo"}" data-act="kos-room" data-id="${x.id}" title="${esc(x.tenant || STATUS[x.status])}${x.price ? ", " + rp(x.price) : ", harga belum diisi"}">${esc(x.no)}</button>`).join("")}<button type="button" class="kroom kroom--add" data-act="kos-new" data-b="${esc(b.id)}" data-f="${f}" aria-label="Tambah kamar di lantai ${f}">+</button></div></div>`).join("")}</div>`; }).join("")}</div>
+  <div class="panel" id="kosMarket"><div class="item__head" style="margin-bottom:12px"><h2 style="margin:0">Pembanding di sekitar</h2><button type="button" class="btn btn--ghost btn--sm" data-act="kos-add-market">Tambah pembanding</button></div>
+    ${kos.market.map((m, n) => `<div class="rowedit rowedit--market" data-i="${n}"><input data-k="name" value="${esc(m.name)}" placeholder="Nama kos" aria-label="Nama kos"><input data-k="addr" value="${esc(m.addr)}" placeholder="Alamat" aria-label="Alamat"><input data-k="price" type="number" min="0" step="50000" value="${m.price || ""}" placeholder="Harga / bulan" aria-label="Harga per bulan"><input data-k="source" value="${esc(m.source)}" placeholder="Sumber" aria-label="Sumber"><button type="button" class="iconbtn" data-act="kos-del-market" aria-label="Hapus pembanding">✕</button><input data-k="detail" class="wide" value="${esc(m.detail)}" placeholder="Keterangan" aria-label="Keterangan"></div>`).join("")}</div>
+  <div class="panel formpanel" style="max-width:none"><h2>Catatan internal</h2><textarea id="kosNotes" rows="3">${esc(kos.notes)}</textarea></div>
+  <div class="savebar"><button class="btn btn--primary">Simpan data kos</button>${site.kosOn ? `<a class="btn btn--ghost" href="../kos.html" target="_blank" rel="noopener">Lihat halaman kos</a>` : ""}</div></form>`;
+};
+
+/* ---------- pengunjung ---------- */
+let statRows = null;
+const PAGES = { index: "Beranda", unit: "Direktori unit", meeting: "Ruang meeting", kos: "Kos", lokasi: "Lokasi", kontak: "Kontak" };
+const SRC = { google: "Google", langsung: "Langsung / ketik alamat", whatsapp: "WhatsApp", medsos: "Media sosial", mesin_cari_lain: "Mesin pencari lain", situs_lain: "Situs lain" };
+views.pengunjung = () => {
+  if (!statRows) { be.stats(30).then(rows => { statRows = rows; if (view === "pengunjung") show(); }).catch(() => { statRows = []; if (view === "pengunjung") show(); }); return `<header><div><h1>Pengunjung</h1><p>Memuat statistik 30 hari terakhir…</p></div></header>`; }
+  const days = Array.from({ length: 30 }, (_, i) => new Date(Date.now() + 7 * 36e5 - (29 - i) * 864e5).toISOString().slice(0, 10));
+  const by = Object.fromEntries(statRows.map(r => [r.id, r])), sum = k => statRows.reduce((a, r) => a + (r[k] || 0), 0);
+  const group = pre => { const o = {}; statRows.forEach(r => Object.keys(r).forEach(k => { if (k.startsWith(pre)) o[k.slice(pre.length)] = (o[k.slice(pre.length)] || 0) + r[k]; })); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+  const max = Math.max(1, ...days.map(d => by[d]?.v || 0)), v = sum("v"), u = sum("u"), leads = sum("wa") + sum("form_ask") + sum("form_book");
+  const list = (rows, label) => rows.length ? `<table class="t"><tbody>${rows.slice(0, 8).map(([k, n]) => `<tr><td>${esc(label(k))}</td><td class="num"><b>${n}</b></td><td style="width:40%"><span class="bar1"><i style="width:${(n / rows[0][1]) * 100}%"></i></span></td></tr>`).join("")}</tbody></table>` : `<p class="muted">Belum ada data.</p>`;
+  return `<header><div><h1>Pengunjung</h1><p>30 hari terakhir. Hanya penghitung harian yang disimpan, tanpa data pribadi pengunjung.</p></div><div class="bar"><button class="btn btn--ghost btn--sm" data-act="stat-reload">Muat ulang</button></div></header>
+  <div class="tiles"><div class="tile"><span>Halaman dibuka</span><b>${v}</b><small>${by[days[29]]?.v || 0} hari ini</small></div><div class="tile"><span>Pengunjung</span><b>${u}</b><small>dihitung sekali per hari</small></div>
+    <div class="tile"><span>Klik WhatsApp</span><b>${sum("wa")}</b><small>dari semua tombol</small></div><div class="tile"><span>Formulir terkirim</span><b>${sum("form_ask") + sum("form_book")}</b><small>${sum("form_ask")} pertanyaan, ${sum("form_book")} reservasi</small></div>
+    <div class="tile"><span>Menjadi kontak</span><b>${u ? ((leads / u) * 100).toFixed(1).replace(".", ",") : "0"}%</b><small>klik WhatsApp dan formulir per pengunjung</small></div></div>
+  <div class="panel"><h2>Kunjungan per hari</h2><div class="chart" role="img" aria-label="Grafik kunjungan harian">${days.map(d => `<div title="${dateId(d)}: ${by[d]?.v || 0} halaman, ${by[d]?.u || 0} pengunjung"><i style="height:${((by[d]?.v || 0) / max) * 100}%"></i><small>${+d.slice(8) === 1 || d === days[0] || d === days[29] ? +d.slice(8) + "/" + +d.slice(5, 7) : ""}</small></div>`).join("")}</div></div>
+  <div class="cols" style="margin-top:16px"><div class="panel"><h2>Halaman</h2>${list(group("p_"), k => PAGES[k] || k)}</div><div class="panel"><h2>Asal pengunjung</h2>${list(group("r_"), k => SRC[k] || (k.startsWith("utm_") ? "Kampanye: " + k.slice(4) : k))}</div>
+    <div class="panel"><h2>Unit paling sering dibuka</h2>${list(group("unit_"), k => "Unit " + (rooms.find(r => r.id === k)?.number || k))}</div><div class="panel"><h2>Perangkat</h2>${list(group("d_"), k => (k === "m" ? "Ponsel" : "Komputer / tablet"))}</div></div>`;
+};
+
+/* ---------- SEO ---------- */
+const SEO_PAGES = [["index", "Beranda", ""], ["unit", "Direktori unit", "unit.html"], ["meeting", "Ruang meeting", "meeting.html"], ["lokasi", "Lokasi", "lokasi.html"], ["kontak", "Kontak", "kontak.html"]];
+const SEO_DEF = { index: ["Sewa Ruang Kantor Jakarta Barat | Cahaya Palmerah Building, Palmerah Slipi", "Sewa ruang kantor, gudang, dan ruang meeting di Palmerah, Jakarta Barat. Rincian sewa, service charge, dan listrik ditampilkan terbuka."], unit: ["Direktori Unit Kantor dan Gudang | Cahaya Palmerah Building", "Daftar lengkap unit kantor dan gudang di Cahaya Palmerah Building, Palmerah."], meeting: ["Sewa Ruang Meeting Palmerah per Jam | Cahaya Palmerah Building", "Ruang meeting 50 m² untuk sampai 20 orang di Palmerah, Jakarta Barat. Pesan per jam atau seharian."], lokasi: ["Lokasi dan Akses | Cahaya Palmerah Building, Jl. Palmerah Utara III", "Lima menit dari Stasiun Palmerah, dekat Gerbang Tol Slipi, Senayan, dan Sudirman."], kontak: ["Kontak dan Jadwal Survei | Cahaya Palmerah Building", "Tanya harga sewa, ajukan sewa, atau jadwalkan survei lokasi di Cahaya Palmerah Building."] };
+const siteUrl = () => (site.siteUrl || location.origin + location.pathname.replace(/kelola\/.*$/, "")).replace(/\/?$/, "/");
+views.seo = () => {
+  const base = siteUrl(), seo = site.seo || {};
+  return `<header><div><h1>SEO dan promosi</h1><p>Atur tampilan situs di hasil pencarian Google dan buat tautan kampanye yang bisa dilacak.</p></div></header>
+  <form class="formpanel" id="seoForm" style="max-width:none"><div class="cols">${SEO_PAGES.map(([k, name, path]) => { const t = seo[k]?.title || SEO_DEF[k][0], d = seo[k]?.desc || SEO_DEF[k][1]; return `<div class="panel formpanel" data-seo="${k}"><h2>${name}</h2>
+      <label class="field"><span>Judul <em data-len="t">${t.length} / 60</em></span><input data-k="title" value="${esc(t)}" maxlength="90"></label>
+      <label class="field"><span>Deskripsi <em data-len="d">${d.length} / 155</em></span><textarea data-k="desc" rows="3" maxlength="220">${esc(d)}</textarea></label>
+      <div class="serp"><small>${esc(base + path)}</small><b>${esc(t)}</b><span>${esc(d)}</span></div>
+      <div class="bar"><a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://pagespeed.web.dev/analysis?url=${encodeURIComponent(base + path)}">Uji kecepatan</a><a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent("site:" + (base + path).replace(/^https?:\/\//, ""))}">Cek di Google</a></div></div>`; }).join("")}
+    <div class="panel formpanel"><h2>Alat Google</h2>
+      <label class="field"><span>Alamat situs utama</span><input data-site="siteUrl" type="url" value="${esc(site.siteUrl || base)}"></label>
+      <label class="field"><span>ID Google Analytics <em>opsional, format G-XXXXXXX</em></span><input data-site="gaId" value="${esc(site.gaId || "")}" placeholder="G-XXXXXXXXXX"></label>
+      <div class="bar"><a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://search.google.com/search-console/welcome">Daftarkan ke Search Console</a><a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="${esc(base)}sitemap.xml">Lihat sitemap</a><a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://search.google.com/test/rich-results?url=${encodeURIComponent(base)}">Uji data terstruktur</a><a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://business.google.com/">Profil Bisnis Google</a></div>
+      <p class="muted">Kirim alamat sitemap di Search Console supaya semua halaman cepat terindeks. Profil Bisnis Google menampilkan gedung di Google Maps dan pencarian lokal.</p></div>
+    <div class="panel formpanel"><h2>Tautan kampanye</h2><p class="muted">Pakai tautan ini di iklan, Instagram, atau brosur. Kunjungannya muncul terpisah di menu Pengunjung.</p>
+      <div class="grid2"><label class="field"><span>Nama kampanye</span><input id="utmS" placeholder="instagram, brosur, olx" autocapitalize="none"></label><label class="field"><span>Halaman tujuan</span><select id="utmP">${SEO_PAGES.map(([k, name, path]) => `<option value="${path}">${name}</option>`).join("")}</select></label></div>
+      <input id="utmOut" readonly value="${esc(base)}?utm_source=" aria-label="Tautan kampanye"><div class="bar"><button type="button" class="btn btn--ghost btn--sm" data-act="utm-copy">Salin tautan</button></div></div></div>
+    <div class="savebar"><button class="btn btn--primary">Simpan SEO</button></div></form>`;
 };
 
 /* ---------- penawaran, tagihan, laporan ---------- */
@@ -536,6 +638,9 @@ function wire() {
     const a = e.target.closest("[data-act]"); if (a) actions[a.dataset.act]?.(a);
   });
   main.addEventListener("input", e => {
+    const box = e.target.closest("[data-seo]");
+    if (box) { const t = $("[data-k=title]", box).value, d = $("[data-k=desc]", box).value; $(".serp b", box).textContent = t; $(".serp span", box).textContent = d; const lt = $("[data-len=t]", box), ld = $("[data-len=d]", box); lt.textContent = t.length + " / 60"; lt.classList.toggle("over", t.length > 60); ld.textContent = d.length + " / 155"; ld.classList.toggle("over", d.length > 155); }
+    if (["utmS", "utmP"].includes(e.target.id)) $("#utmOut").value = siteUrl() + $("#utmP").value + "?utm_source=" + encodeURIComponent($("#utmS").value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"));
     if (e.target.id === "uq") { ui.q = e.target.value; const pos = e.target.selectionStart; show(); const el = $("#uq"); el.focus(); el.setSelectionRange(pos, pos); }
   });
   main.addEventListener("change", async e => {
@@ -564,7 +669,12 @@ function wire() {
       if (await guard(async () => { await saveSite(); await saveRooms(); }, "Konten disimpan")) note("Menyunting konten situs");
     }
     if (f.id === "mgrForm") { site.managers = readManagers().filter(m => m.name || m.wa || m.email); site.notifyEmail = $("[data-k=notifyEmail]", f).value.trim(); site.notifyUrl = $("[data-k=notifyUrl]", f).value.trim(); if (await guard(saveSite, "Penerima kabar disimpan")) { note("Mengubah penerima kabar"); show(); } }
-    if (f.id === "kosForm") { kos = readKos(); kos.rooms = kos.rooms.filter(x => x.name || x.price); kos.market = kos.market.filter(x => x.name); if (await guard(() => be.set("private/kos", kos), "Data kos disimpan")) { note("Menyunting data kos-kosan"); show(); } }
+    if (f.id === "kosForm") { const was = site.kosOn; readKosForm(); kos.market = kos.market.filter(x => x.name); if (await guard(saveKos, site.kosOn ? "Data kos disimpan dan tayang di situs" : "Data kos disimpan")) { note(site.kosOn !== was ? (site.kosOn ? "Menayangkan menu Kos di situs" : "Menyembunyikan menu Kos dari situs") : "Menyunting data kos-kosan"); show(); } }
+    if (f.id === "seoForm") {
+      site.seo = Object.fromEntries($$("[data-seo]", f).map(el => [el.dataset.seo, { title: $("[data-k=title]", el).value.trim(), desc: $("[data-k=desc]", el).value.trim() }]));
+      $$("[data-site]", f).forEach(el => (site[el.dataset.site] = el.value.trim()));
+      if (await guard(saveSite, "SEO disimpan")) note("Menyunting SEO");
+    }
     if (f.id === "facForm") { site.facilities = readFac().filter(x => x.title); if (await guard(saveSite, "Fasilitas disimpan")) show(); }
     if (f.id === "placeForm") { site.places = readPlaces().filter(x => x.name); if (await guard(saveSite, "Tempat disimpan")) show(); }
     if (f.id === "passForm") {
@@ -580,17 +690,31 @@ async function boot() {
   const say = m => { err.textContent = m; err.hidden = !m; };
   if (!demo && !configured) { $("#boot").hidden = true; login.hidden = false; say("Konsol belum terhubung ke database."); form.querySelector("button").disabled = true; return; }
   try { be = await backend(); } catch { $("#boot").textContent = "Tidak dapat terhubung. Periksa koneksi internet lalu muat ulang."; return; }
-  let wired = false;
+  let wired = false, settingUp = false;
+  const fresh = !demo && !(await be.ownerExists());
+  if (fresh) { form.classList.add("is-setup"); $("h1", form).textContent = "Buat akun pengelola"; $(".form__note", form).textContent = "Akun pertama menjadi pemilik konsol ini."; $("[name=user]", form).previousElementSibling.textContent = "Email pengelola"; form.user.type = "email"; form.pass.autocomplete = "new-password"; $("button[type=submit]", form).textContent = "Buat akun dan masuk"; $("#forgot").hidden = true; }
+  $("#forgot").addEventListener("click", async () => {
+    const u = form.user.value.trim().toLowerCase(); if (!u) return say("Isi nama pengguna atau email terlebih dahulu.");
+    try { await be.reset(u.includes("@") ? u : `${u}@${adminLoginDomain}`); say(""); toast("Tautan atur ulang kata sandi dikirim ke email pengelola"); } catch { say("Email atur ulang tidak dapat dikirim. Periksa alamatnya."); }
+  });
   form.addEventListener("submit", async e => {
     e.preventDefault(); say("");
+    if (fresh) {
+      if (form.pass.value.length < 8) return say("Kata sandi minimal 8 karakter.");
+      settingUp = true; const b2 = $("button[type=submit]", form); b2.disabled = true; b2.textContent = "Menyiapkan…";
+      try { await be.setup(form.user.value.trim().toLowerCase(), form.pass.value); location.reload(); }
+      catch (er) { settingUp = false; b2.disabled = false; b2.textContent = "Buat akun dan masuk"; say(er.code === "auth/email-already-in-use" ? "Email itu sudah terdaftar. Muat ulang halaman lalu masuk." : er.code === "auth/invalid-email" ? "Alamat email belum benar." : "Akun tidak dapat dibuat. Coba lagi."); }
+      return;
+    }
     if (!form.user.value.trim() || !form.pass.value) return say("Isi nama pengguna dan kata sandi.");
-    const btn = form.querySelector("button"); btn.disabled = true; btn.textContent = "Memeriksa…";
+    const btn = $("button[type=submit]", form); btn.disabled = true; btn.textContent = "Memeriksa…";
     try { await be.signIn(form.user.value.trim().toLowerCase(), form.pass.value); }
     catch (er) { say(er.code === "auth/too-many-requests" ? "Terlalu banyak percobaan. Tunggu beberapa menit." : er.code === "auth/network-request-failed" ? "Tidak ada koneksi internet." : "Nama pengguna atau kata sandi salah."); }
     btn.disabled = false; btn.textContent = "Masuk";
   });
   be.onAuth(async u => {
     $("#boot").hidden = true;
+    if (settingUp) return;
     if (!u) { shell.hidden = true; login.hidden = false; form.pass.value = ""; return; }
     if (!(await be.isAdmin(u.uid))) { await be.signOut(); return say("Akun ini belum diberi akses pengelola."); }
     user = u; login.hidden = true; $("#who").textContent = u.email;

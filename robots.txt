@@ -1,2 +1,4 @@
 User-agent: *
 Disallow: /kelola/
+
+Sitemap: https://thtower.com/sitemap.xml

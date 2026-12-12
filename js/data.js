@@ -39,6 +39,24 @@ export async function loadPublic() {
   }
 }
 
+export async function loadKos() {
+  if (!online) return null;
+  try { return await read("public/kos"); } catch { return null; }
+}
+
+// Statistik kunjungan: hanya penghitung harian, tanpa data pribadi.
+export async function track(counts) {
+  if (!online) return;
+  try {
+    const { fs, db } = await init();
+    const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset() + 0);
+    const day = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10); // tanggal WIB
+    const inc = {};
+    for (const k of counts) { const key = String(k).toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40); if (key) inc[key] = fs.increment(1); }
+    await fs.setDoc(fs.doc(db, "stats", day), inc, { merge: true });
+  } catch { /* statistik tidak boleh mengganggu halaman */ }
+}
+
 export async function loadPhoto(key) {
   if (!online) return "";
   try { return (await read("photos/" + key))?.data || ""; } catch { return ""; }

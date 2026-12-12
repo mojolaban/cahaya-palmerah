@@ -1,5 +1,5 @@
-import { loadPublic, loadPhoto, submit } from "./data.js";
-import { PLACE_CATS } from "./seed.js";
+import { loadPublic, loadPhoto, loadKos, submit, track } from "./data.js";
+import { PLACE_CATS, KOS_INFO } from "./seed.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -67,8 +67,17 @@ function bindSite() {
   $$("#mailLink").forEach(a => (a.href = "mailto:" + site.email));
   put("#year", new Date().getFullYear());
   $$("#hours").forEach(t => (t.innerHTML = site.hours.map(({ d, h }) => `<tr><th>${esc(d)}</th><td>${esc(h)}</td></tr>`).join("")));
-  $$("#map").forEach(m => (m.src = `https://www.google.com/maps?q=${site.lat},${site.lng}&z=16&output=embed`));
+  $$("#map").forEach(m => (m.src = `https://maps.google.com/maps?q=${site.lat},${site.lng}&z=17&output=embed`));
   $$("#dirLink").forEach(a => (a.href = `https://www.google.com/maps/dir/?api=1&destination=${site.lat},${site.lng}`));
+  $$("[data-kos]").forEach(a => (a.hidden = !site.kosOn));
+  // judul dan deskripsi halaman yang diatur pengelola
+  const page = (location.pathname.split("/").pop() || "index.html").replace(".html", "") || "index", seo = site.seo?.[page];
+  if (seo?.title) document.title = seo.title;
+  if (seo?.desc) $$('meta[name="description"], meta[property="og:description"]').forEach(m => (m.content = seo.desc));
+  if (site.gaId && /^G-[A-Z0-9]+$/.test(site.gaId)) {
+    const g = document.createElement("script"); g.async = true; g.src = "https://www.googletagmanager.com/gtag/js?id=" + site.gaId; document.head.append(g);
+    window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag("js", new Date()); gtag("config", site.gaId);
+  }
   $$("#promo").forEach(p => (p.hidden = !site.promoCash));
   setImg($("#heroImg"), site.heroImage);
   const m = site.meeting;
@@ -209,6 +218,7 @@ function toggleRow(id, scroll) {
   const ph = $("[data-photo]", el); if (ph) setImg(ph, ph.dataset.photo);
   el.classList.add("is-open"); $(".row__head", el).setAttribute("aria-expanded", true);
   history.replaceState(null, "", "#unit-" + encodeURIComponent(key(r)));
+  track(["unit_" + r.id]);
   if (scroll) el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
 }
 
@@ -351,7 +361,7 @@ function bookingForm() {
     if (s < 8 * 60 || end > close) return fail(f, `Pada hari itu ruang meeting dipakai pukul 08.00–${toTime(close)}. Geser jam mulai atau pendekkan durasi.`, f.start);
     if (clash()) return fail(f, "Jam itu sudah terisi. Pilih jam lain.", f.start);
     const p = { name: f.name.value.trim(), company: f.company.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), date: f.date.value, start: f.start.value, end: toTime(end).replace(".", ":"), hours: +f.hours.value, total: m.rate * +f.hours.value, note: f.note.value.trim() };
-    const saved = await send(f, "reservations", p);
+    const saved = await send(f, "reservations", p); track(["form_book"]);
     notify("Reservasi ruang meeting", p);
     const wa = `Halo ${site.contactPerson}, saya ${p.name} dari ${p.company} ingin memesan ${m.name}.\nTanggal: ${longDate(p.date)}\nJam: ${p.start.replace(":", ".")}–${p.end.replace(":", ".")} (${p.hours} jam)\nPerkiraan biaya: ${rp(p.total)}${p.note ? "\nCatatan: " + p.note : ""}`;
     done(f, saved ? "Pesanan terkirim" : "Satu langkah lagi",
@@ -380,7 +390,7 @@ function askForm() {
     const r = rooms.find(x => x.id === f.room.value);
     const roomLabel = r ? r.number : f.room.value === "meeting" ? site.meeting.name : "";
     const p = { name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), company: f.company.value.trim(), room: roomLabel, topic: f.topic.value, message: (f.topic.value === "Jadwal survei" && f.sdate.value ? `Survei ${longDate(f.sdate.value)} pukul ${f.stime.value.replace(":", ".")}. ` : "") + f.message.value.trim() };
-    const saved = await send(f, "inquiries", p);
+    const saved = await send(f, "inquiries", p); track(["form_ask"]);
     notify(p.topic + (roomLabel ? " — unit " + roomLabel : ""), p);
     const wa = `Halo ${site.contactPerson}, saya ${p.name}${p.company ? " dari " + p.company : ""}.\nKeperluan: ${p.topic}${roomLabel ? "\nUnit: " + roomLabel : ""}\n${p.message}`;
     done(f, saved ? "Pertanyaan terkirim" : "Satu langkah lagi",
@@ -431,8 +441,57 @@ function ambience() {
   const nav = $("#nav"), onScroll = () => nav.classList.toggle("is-stuck", scrollY > 24);
   addEventListener("scroll", onScroll, { passive: true }); onScroll();
   // video latar hanya dimuat pada layar lebar dan koneksi yang tidak dihemat
+  // video latar: dimuat setelah halaman selesai, hanya di layar lebar, lalu muncul perlahan
   const v = $("#bgv");
-  if (v && !calm && innerWidth > 760 && !navigator.connection?.saveData) { v.src = v.dataset.src; v.play().then(() => v.classList.add("is-on")).catch(() => {}); }
+  if (v && !calm && innerWidth > 900 && !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType || "")) {
+    const go = () => { v.addEventListener("playing", () => v.classList.add("is-on"), { once: true }); v.src = v.dataset.src; v.play().catch(() => {}); };
+    const idle = () => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 2500 }) : setTimeout(go, 1200));
+    document.readyState === "complete" ? idle() : addEventListener("load", idle, { once: true });
+    document.addEventListener("visibilitychange", () => (document.hidden ? v.pause() : v.play().catch(() => {})));
+  }
+  addEventListener("click", e => { if (e.target.closest("[data-wa], .btn--wa")) track(["wa"]); });
+}
+
+// kunjungan: halaman, pengunjung baru hari ini, asal, perangkat
+function visit() {
+  const page = (location.pathname.split("/").pop() || "index.html").replace(".html", "") || "index";
+  const keys = ["v", "p_" + page, innerWidth < 760 ? "d_m" : "d_d"];
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    if (localStorage.getItem("cpb-day") !== today) { localStorage.setItem("cpb-day", today); keys.push("u"); }
+    if (!sessionStorage.getItem("cpb-src")) {
+      sessionStorage.setItem("cpb-src", "1");
+      const utm = new URLSearchParams(location.search).get("utm_source"), ref = document.referrer ? new URL(document.referrer).hostname : "";
+      const src = utm ? "utm_" + utm : !ref || ref === location.hostname ? "langsung" : /google\./.test(ref) ? "google" : /facebook|fb\.|instagram/.test(ref) ? "medsos" : /wa\.me|whatsapp/.test(ref) ? "whatsapp" : /bing|yahoo|duckduckgo/.test(ref) ? "mesin_cari_lain" : "situs_lain";
+      keys.push("r_" + src);
+    }
+  } catch {}
+  track(keys);
+}
+
+/* ---------- halaman kos ---------- */
+async function renderKos() {
+  const box = $("#kos"), k = site.kosOn ? await loadKos() : null;
+  if (!k) { box.innerHTML = `<section class="phead"><div class="wrap"><h1>Halaman ini belum tersedia</h1><p>Informasi kos sedang disiapkan. Untuk ruang kantor dan gudang, buka direktori unit.</p><p style="margin-top:24px"><a class="btn btn--ink" href="unit.html">Buka direktori unit</a></p></div></section>`; return; }
+  const info = { ...KOS_INFO, ...(k.info || {}) }, rooms = k.rooms || [], free = rooms.filter(r => r.status === "tersedia"), prices = free.map(r => r.price).filter(Boolean);
+  const wa = waUrl(`Halo, saya ingin menanyakan kamar kos di ${info.name}.`);
+  document.title = `${info.name} | Kos Karyawan Palmerah, Jakarta Barat`;
+  box.innerHTML = `<section class="phead"><div class="wrap kos__head"><div><h1>${esc(info.name)}</h1><p><b>${esc(info.tagline)}.</b> ${esc(info.description)}</p>
+      <div class="hero__cta"><a class="btn btn--ink btn--lg" href="#kamar">Lihat kamar tersedia</a><a class="btn btn--wa btn--lg" href="${wa}" target="_blank" rel="noopener"><svg><use href="#i-wa"/></svg>Tanya via WhatsApp</a></div></div>
+      <figure class="kos__cover"><img src="${esc(info.photos[0])}" alt="Gedung ${esc(info.name)} dan halaman parkirnya"></figure></div></section>
+    <section class="sec sec--top"><div class="wrap"><dl class="stats glass rv"><div><dt>Kamar tersedia</dt><dd><span>${free.length}</span><small>dari ${rooms.length}</small></dd></div>
+      <div><dt>Sewa bulanan mulai</dt><dd><span>${prices.length ? (Math.min(...prices) / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "–"}</span><small>juta rupiah</small></dd></div>
+      <div><dt>Gedung</dt><dd><span>${info.buildings.length}</span><small>masing-masing ${info.buildings[0]?.floors || 5} lantai</small></dd></div>
+      <div><dt>Lift</dt><dd><span>${esc(info.buildings.filter(b => b.lift).map(b => b.id).join(", ") || "–")}</span><small>gedung berlift</small></dd></div></dl></div></section>
+    <section class="sec sec--top"><div class="wrap"><div class="kos__gal">${info.photos.slice(1).map(p => `<figure class="rv"><img src="${esc(p)}" alt="" loading="lazy"></figure>`).join("")}</div></div></section>
+    <section class="sec sec--top"><div class="wrap near">${[["Di dalam kamar", info.roomFacilities], ["Fasilitas bersama", info.sharedFacilities], ["Di sekitar", info.around]].map(([t, l]) => `<section class="glass rv"><h2>${t}</h2><ul class="ticks">${l.map(x => `<li>${esc(x)}</li>`).join("")}</ul></section>`).join("")}</div></section>
+    <section class="sec sec--top" id="kamar"><div class="wrap"><div class="sec__head rv"><h2>Kamar per gedung dan lantai</h2><p>Kotak hijau masih kosong. Pilih kamar untuk menanyakannya.${info.minStay ? " Sewa minimal " + esc(info.minStay) + "." : ""}${info.deposit ? " Deposit " + esc(info.deposit) + "." : ""}</p></div>
+      <div class="kos__blds">${info.buildings.map(b => { const mine = rooms.filter(r => r.b === b.id); return `<article class="glass rv"><header><h3>${esc(b.name)}</h3><span>${b.lift ? "Dengan lift" : "Tangga"}, ${mine.filter(r => r.status === "tersedia").length} kamar kosong</span></header>
+        ${Array.from({ length: b.floors }, (_, i) => b.floors - i).map(f => `<div class="kos__floor"><b>${f}</b><div>${mine.filter(r => r.f === f).sort((x, y) => String(x.no).localeCompare(String(y.no), "id", { numeric: true })).map(r => r.status === "tersedia" ? `<a class="room room--tersedia" target="_blank" rel="noopener" href="${waUrl(`Halo, saya tertarik dengan kamar ${r.no} ${b.name} di ${info.name}${r.price ? " (" + rp(r.price) + "/bulan)" : ""}. Apakah masih tersedia?`)}" title="${esc(r.no)}${r.size ? ", " + esc(r.size) : ""}${r.price ? ", " + rp(r.price) + " /bulan" : ""}">${esc(r.no)}</a>` : `<span class="room room--${r.status}" title="${esc(r.no)}, ${STATUS[r.status]}">${esc(r.no)}</span>`).join("") || `<small>Belum didata</small>`}</div></div>`).join("")}</article>`; }).join("")}</div>
+      ${free.length && free.length <= 12 ? `<div class="kos__list rv">${free.slice().sort((a, b) => (a.price || 0) - (b.price || 0)).map(r => `<div class="glass"><b>${esc(r.no)}</b><span>${esc(info.buildings.find(b => b.id === r.b)?.name || "")}, lantai ${r.f}${r.size ? ", " + esc(r.size) : ""}</span><strong>${r.price ? rp(r.price) + "<small> /bulan</small>" : "Tanya harga"}</strong></div>`).join("")}</div>` : ""}</div></section>
+    <section class="sec sec--top"><div class="wrap near">${info.near.map(n => `<section class="glass rv"><h2>${esc(n.t)}</h2><p>${esc(n.d)}</p></section>`).join("")}</div></section>
+    ${info.rules ? `<section class="sec sec--top"><div class="wrap"><div class="glass cta rv"><div><h2>Ketentuan</h2><p style="white-space:pre-line;max-width:70ch">${esc(info.rules)}</p></div></div></div></section>` : ""}
+    <section class="sec sec--top"><div class="wrap"><div class="cta glass rv"><div><h2>Lihat kamarnya langsung</h2><p>Atur jadwal kunjungan pada jam layanan, Senin sampai Sabtu.</p></div><div class="cta__btns"><a class="btn btn--ink btn--lg" href="kontak.html?topik=Jadwal%20survei">Jadwalkan kunjungan</a><a class="btn btn--wa btn--lg" href="${wa}" target="_blank" rel="noopener"><svg><use href="#i-wa"/></svg>Chat WhatsApp</a></div></div></div></section>`;
 }
 
 async function start() {
@@ -446,6 +505,8 @@ async function start() {
   if ($("#places")) renderPlaces();
   if ($("#bookForm")) bookingForm();
   if ($("#askForm")) askForm();
+  if ($("#kos")) await renderKos();
+  visit();
   ambience(); reveal();
   document.documentElement.classList.add("ready");
   if ($("#lift")) openFromHash();

@@ -8,6 +8,8 @@ unit.html             unit directory with finder, cost detail and comparison
 meeting.html          meeting room and booking form
 lokasi.html           map and nearby places
 kontak.html           contact, rental request, survey scheduling
+kos.html              boarding rooms (Cahaya Palmerah Residence); shown only when switched on in the console
+sitemap.xml           page list for search engines
 kelola/               management console (not linked from the public site)
 css/site.css          styles
 js/config.js          Firebase config (edit this)
@@ -49,12 +51,14 @@ All paths are relative, so the site also works at `https://<username>.github.io/
 
 ## 4. First sign-in
 
-The console lives at `/kelola/` (for example `https://<username>.github.io/cahaya-palmerah/kelola/`). It is not linked from any public page. Sign in with the account created in step 2, then choose one:
+The console lives at `/kelola/` (for example `https://<username>.github.io/cahaya-palmerah/kelola/`). It is not linked from any public page.
+
+On the first visit the page asks for the manager's email and a password and creates the owner account. This works once; afterwards the page is a normal sign-in with a "Lupa kata sandi" link that emails a reset link. The password can also be changed under **Akun dan cadangan**. Further managers are added in the Firebase console (Authentication user plus a document in `admins`).
+
+After signing in, choose one:
 
 - **Muat data penyewa terenkripsi** — reads `data/penyewa.enc.json`, asks for its password, and loads all units with tenant names.
 - **Isi data awal** — loads the built-in units and content without tenant names.
-
-Backups downloaded from **Akun dan cadangan** can be password-encrypted the same way. Unencrypted backups stay out of the repository (`.gitignore` excludes `cadangan*.json`).
 
 ## 5. Notifying the manager
 
@@ -76,7 +80,10 @@ The console also composes a manager report, a list of available units, an offer 
 | `photos/{key}` | anyone | admin | uploaded images, compressed in the browser |
 | `private/tenants` | admin | admin | tenant names, phone numbers, lease end dates, internal notes |
 | `private/managers`, `private/log` | admin | admin | report recipients, activity log |
-| `private/kos` | admin | admin | boarding-room (kos) plan: rooms, prices, nearby comparables |
+| `private/kos` | admin | admin | boarding rooms with occupants, lease dates, notes, nearby comparables |
+| `public/kos` | anyone | admin | boarding rooms without occupant data; exists only while the Kos menu is switched on |
+| `stats/{yyyy-mm-dd}` | admin | visitors increment | daily counters: page views, visitors, sources, devices, unit views, WhatsApp clicks |
+| `meta/owner` | anyone | once | marks that the owner account exists |
 | `reservations/{id}` | admin | visitors create, admin manages | meeting-room bookings |
 | `inquiries/{id}` | admin | visitors create, admin manages | contact form messages |
 | `admins/{uid}` | that user | Firebase console only | who may use the console |

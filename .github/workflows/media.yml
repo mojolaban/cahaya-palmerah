@@ -16,12 +16,6 @@ jobs:
           mkdir -p raw assets/img
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
           get() { curl -fsSL --retry 3 -A "$UA" -o "raw/$1" "$2" || echo "FAILED $1 $2" | tee -a raw/failed.txt; }
-          # foto Unsplash: alamat gambar diambil dari halaman fotonya
-          og() { u=$(curl -fsSL -A "$UA" "https://unsplash.com/photos/$2" | grep -oE 'https://images\.unsplash\.com/photo-[^"?&]+' | head -1 || true); echo "$1 -> ${u:-none}"; if [ -n "${u:-}" ]; then get "$1" "$u?auto=format&fit=crop&w=1800&q=82"; else echo "FAILED $1 $2" >> raw/failed.txt; fi; }
-          og parkir.jpg H_sgVQ4TZmE
-          og parkir-2.jpg mwJBOWcAN6U
-          og jakarta-1.jpg ZEjfXBi3G0c
-          og jakarta-2.jpg dmCvnIq-P1c
           ls -la raw
       - name: Convert
         run: |

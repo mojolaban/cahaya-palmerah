@@ -25,6 +25,9 @@ function memoryBackend() {
     onAuth(cb) { authCb = cb; cb(null); },
     async signIn(user) { authCb({ uid: "demo", email: user + "@" + adminLoginDomain }); },
     async signOut() { authCb(null); },
+    async ownerExists() { return true; },
+    async setup() {}, async reset() {},
+    async stats(days) { return Array.from({ length: days }, (_, i) => { const d = new Date(now - (days - 1 - i) * 864e5).toISOString().slice(0, 10), v = 20 + ((i * 37) % 45); return { id: d, v, u: Math.round(v * 0.6), p_index: Math.round(v * 0.45), p_unit: Math.round(v * 0.35), p_kontak: Math.round(v * 0.1), p_meeting: Math.round(v * 0.1), d_m: Math.round(v * 0.7), d_d: Math.round(v * 0.3), r_google: Math.round(v * 0.3), r_langsung: Math.round(v * 0.2), r_whatsapp: Math.round(v * 0.1), wa: i % 4, form_ask: i % 7 === 0 ? 1 : 0, unit_r3a05: i % 5, unit_r101: i % 3 }; }); },
     async isAdmin() { return true; },
     async changePassword() {},
     async get(path) { return docs[path] ? structuredClone(docs[path]) : null; },
@@ -48,6 +51,18 @@ async function firebaseBackend() {
     onAuth: cb => au.onAuthStateChanged(auth, cb),
     signIn: (user, pass) => au.signInWithEmailAndPassword(auth, user.includes("@") ? user : `${user}@${adminLoginDomain}`, pass),
     signOut: () => au.signOut(auth),
+    async ownerExists() { try { return (await fs.getDoc(ref("meta/owner"))).exists(); } catch { return true; } },
+    async setup(email, pass) {
+      const c = await au.createUserWithEmailAndPassword(auth, email, pass);
+      await fs.setDoc(ref("meta/owner"), { uid: c.user.uid });
+      await fs.setDoc(ref("admins/" + c.user.uid), { role: "owner", email });
+    },
+    reset: email => au.sendPasswordResetEmail(auth, email),
+    async stats(days) {
+      const from = new Date(Date.now() + 7 * 36e5 - (days - 1) * 864e5).toISOString().slice(0, 10);
+      const snap = await fs.getDocs(fs.query(fs.collection(db, "stats"), fs.where(fs.documentId(), ">=", from)));
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    },
     async isAdmin(uid) { try { return (await fs.getDoc(ref("admins/" + uid))).exists(); } catch { return false; } },
     async changePassword(oldPass, newPass) {
       await au.reauthenticateWithCredential(auth.currentUser, au.EmailAuthProvider.credential(auth.currentUser.email, oldPass));

@@ -1,0 +1,94 @@
+# Cahaya Palmerah Building — website
+
+Static site for GitHub Pages with Firestore as the database. No build step: push the folder and it runs.
+
+```
+index.html            public site
+css/site.css          styles
+js/config.js          Firebase config (edit this)
+js/seed.js            built-in data (66 units, content, facilities, nearby places)
+js/data.js, app.js    data layer and page logic
+kelola/               admin console (not linked from the public site)
+data/penyewa.enc.json tenant names, encrypted (AES-256-GCM, password kept offline)
+tools/notifikasi.gs   Google Apps Script that forwards form submissions to email / WhatsApp / Telegram
+assets/fonts/         Big Shoulders Display and Hanken Grotesk (SIL Open Font License)
+assets/img/           building photos (see step 1)
+firestore.rules       security rules
+```
+
+Until `js/config.js` is filled in, the site runs on the built-in data and the forms hand off to WhatsApp.
+
+## 1. Photos
+
+`assets/img/` holds the building photos and the stock photos used on the site:
+
+```
+cpb.jpg  meet.jpg  parkir.jpg  lobyutama.jpg     from the previous site (thtower.com/assets/<name>.png)
+kantor.jpg  keamanan.jpg  jakarta-1.jpg           Unsplash, free licence
+```
+
+While a file is missing the page loads it from its original address instead. The first four stop resolving once thtower.com points at this repository, so those files must be in the repository before the DNS switch.
+
+## 2. Firebase (Spark plan, free)
+
+1. Create a project at console.firebase.google.com and add a **Web app**. Paste its config into `js/config.js`.
+2. **Firestore Database** → Create database (production mode, region `asia-southeast2`).
+3. **Firestore → Rules** → paste the contents of `firestore.rules` → Publish.
+4. **Authentication → Sign-in method** → enable Email/Password.
+5. **Authentication → Users → Add user**: `admin@thtower.com` with a strong password. Copy the user's UID.
+6. **Firestore → Data** → create collection `admins`, document ID = that UID, any field (for example `role: "owner"`). Only accounts listed here can use the console.
+7. **Authentication → Settings → Authorized domains** → add `thtower.com` and `<username>.github.io`.
+
+The console username is the part before `@`: `admin` signs in as `admin@thtower.com`. To use another domain, change `adminLoginDomain` in `js/config.js`.
+
+## 3. GitHub Pages
+
+1. Push this folder to a repository.
+2. Settings → Pages → Deploy from branch → `main`, `/ (root)`.
+3. For the custom domain, enter `thtower.com` under Pages → Custom domain and point DNS at GitHub Pages.
+
+All paths are relative, so the site also works at `https://<username>.github.io/<repo>/`.
+
+## 4. First sign-in
+
+Open `/kelola/`, sign in, then choose one:
+
+- **Muat data penyewa terenkripsi** — reads `data/penyewa.enc.json`, asks for its password, and loads all units with tenant names.
+- **Isi data awal** — loads the built-in units and content without tenant names.
+
+Backups downloaded from **Akun dan cadangan** can be password-encrypted the same way. Unencrypted backups stay out of the repository (`.gitignore` excludes `cadangan*.json`).
+
+## 5. Notifying the manager
+
+Every inquiry and meeting booking is stored in Firestore and can also be pushed to the manager. Set this under **Kabar dan laporan** in the console.
+
+- **Email only, no setup:** enter an address in *Email tujuan*. The first message triggers a one-time confirmation email from FormSubmit; after confirming, submissions arrive by email.
+- **Email + WhatsApp + Telegram:** deploy `tools/notifikasi.gs` as a Google Apps Script web app (instructions at the top of the file) and paste its `/exec` URL into *Alamat penerus*. WhatsApp delivery uses CallMeBot, a free third-party gateway that needs a one-time activation per phone number.
+- **While the console is open:** new submissions raise a browser notification and a chime.
+
+The console also composes a manager report, a list of available units, an offer letter per unit, and monthly billing and renewal messages per tenant. Each opens in WhatsApp or email ready to send.
+
+## Data model
+
+| Path | Read | Write | Holds |
+|---|---|---|---|
+| `public/site` | anyone | admin | content, contact, meeting room, facilities, nearby places |
+| `public/rooms` | anyone | admin | all units in one document |
+| `public/meeting` | anyone | admin | confirmed meeting slots (date and time only) |
+| `photos/{key}` | anyone | admin | uploaded images, compressed in the browser |
+| `private/tenants` | admin | admin | tenant names, phone numbers, lease end dates, internal notes |
+| `private/managers`, `private/log` | admin | admin | report recipients, activity log |
+| `reservations/{id}` | admin | visitors create, admin manages | meeting-room bookings |
+| `inquiries/{id}` | admin | visitors create, admin manages | contact form messages |
+| `admins/{uid}` | that user | Firebase console only | who may use the console |
+
+A visit costs two or three document reads, so the free quota (50,000 reads a day) covers well over 15,000 visits a day.
+
+## Local preview
+
+```
+python3 -m http.server 8000
+```
+
+- Public site: http://localhost:8000/
+- Console with sample data, nothing saved: http://localhost:8000/kelola/?demo (works on localhost only)

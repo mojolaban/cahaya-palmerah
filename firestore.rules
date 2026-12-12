@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function str(d, k, max) { return d[k] is string && d[k].size() <= max; }
+    function fresh(d) { return d.status == 'baru' && d.createdAt == request.time; }
+
+    // Konten situs, daftar unit, jadwal meeting yang sudah terisi
+    match /public/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // Foto yang diunggah dari konsol
+    match /photos/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // Nama penyewa, akhir sewa, catatan internal
+    match /private/{doc} {
+      allow read, write: if isAdmin();
+    }
+    // Pengunjung hanya boleh membuat; membaca dan mengubah hanya pengelola
+    match /reservations/{id} {
+      allow create: if request.resource.data.keys().hasOnly(
+            ['name','company','phone','email','date','start','end','hours','total','note','status','createdAt'])
+        && fresh(request.resource.data)
+        && str(request.resource.data, 'name', 80) && request.resource.data.name.size() > 0
+        && str(request.resource.data, 'company', 100)
+        && str(request.resource.data, 'phone', 20) && request.resource.data.phone.size() >= 9
+        && str(request.resource.data, 'email', 100)
+        && str(request.resource.data, 'date', 10)
+        && str(request.resource.data, 'start', 5) && str(request.resource.data, 'end', 5)
+        && request.resource.data.hours is int && request.resource.data.hours >= 1 && request.resource.data.hours <= 8
+        && request.resource.data.total is number
+        && str(request.resource.data, 'note', 600);
+      allow read, update, delete: if isAdmin();
+    }
+    match /inquiries/{id} {
+      allow create: if request.resource.data.keys().hasOnly(
+            ['name','phone','email','company','room','topic','message','status','createdAt'])
+        && fresh(request.resource.data)
+        && str(request.resource.data, 'name', 80) && request.resource.data.name.size() > 0
+        && str(request.resource.data, 'phone', 20) && request.resource.data.phone.size() >= 9
+        && str(request.resource.data, 'email', 100)
+        && str(request.resource.data, 'company', 100)
+        && str(request.resource.data, 'room', 60)
+        && str(request.resource.data, 'topic', 40)
+        && str(request.resource.data, 'message', 1200) && request.resource.data.message.size() > 0;
+      allow read, update, delete: if isAdmin();
+    }
+    // Daftar pengelola: dibuat lewat Firebase Console saja
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}

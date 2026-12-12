@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Konsol pengelola | Cahaya Palmerah Building</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b1736'/%3E%3Cpath d='M9 26V8h9v18M18 14h5v12' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="adm">
+
+<main class="login" id="login" hidden>
+  <form class="card form login__card" id="loginForm" novalidate>
+    <span class="brand__mark" aria-hidden="true"></span>
+    <h1>Konsol pengelola</h1>
+    <p class="form__note">Cahaya Palmerah Building</p>
+    <label class="field"><span>Nama pengguna</span><input name="user" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label class="field"><span>Kata sandi</span><input name="pass" type="password" required autocomplete="current-password"></label>
+    <button class="btn btn--primary" type="submit">Masuk</button>
+    <p class="form__err" role="alert" hidden></p>
+  </form>
+</main>
+
+<div class="shell" id="shell" hidden>
+  <aside class="side">
+    <a class="side__brand" href="../" target="_blank" rel="noopener"><span class="brand__mark" aria-hidden="true"></span><b>Cahaya Palmerah</b></a>
+    <nav class="side__nav" id="sideNav" aria-label="Menu konsol">
+      <button data-view="ringkasan">Ringkasan</button>
+      <button data-view="unit">Unit</button>
+      <button data-view="reservasi">Reservasi meeting <i id="nRes" hidden></i></button>
+      <button data-view="pertanyaan">Pertanyaan <i id="nAsk" hidden></i></button>
+      <button data-view="tagihan">Penyewa dan tagihan</button>
+      <button data-view="laporan">Kabar dan laporan</button>
+      <button data-view="konten">Konten situs</button>
+      <button data-view="fasilitas">Fasilitas</button>
+      <button data-view="lokasi">Tempat terdekat</button>
+      <button data-view="akun">Akun dan cadangan</button>
+    </nav>
+    <div class="side__foot"><span id="who"></span><button class="btn btn--ghost" id="logout">Keluar</button></div>
+  </aside>
+  <section class="main" id="view" tabindex="-1"></section>
+</div>
+
+<dialog class="dlg" id="dlg"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<p class="boot" id="boot">Memuat…</p>
+
+<script type="module" src="admin.js"></script>
+</body>
+</html>
